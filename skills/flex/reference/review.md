@@ -175,6 +175,12 @@ output shows in the frame with stderr; a capture keeps nothing. Results are reus
 device, data mode) for `ttl`, until the notes file's `build` changes or Reset to defaults: a dark frame and a light one,
 or an iPhone and a Mac, each get their own run.
 
+**A frame that writes** (its setup or its actions create or spend something: sign up with a never-used email, send a
+request, claim an account) says `"writes": true` on its flow, screen or state (merged down; `false` turns it off). It
+never gets another view's result, so `check --all` doesn't replay a sign-up on an account the last view already used:
+its setup runs for every capture, every retry and every frame load. Mark only those frames (the command is slow and the
+app may rate-limit it); frames that only read keep sharing results.
+
 Writing one (Thrive's `helpers/flex-setup.ts` is the model):
 
 - **Import the e2e helpers** (config, API URL, the sign-in the tests use). Don't re-derive them.

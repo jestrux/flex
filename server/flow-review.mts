@@ -42,6 +42,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { deviceFor, type Dev } from "./devices.mts";
 import { homePage } from "./review.mts";
+import { setupShared, setupStep, writesOver } from "./setup-reuse.mts";
 
 const PIPE = process.env.FLEX_PIPELINE!;
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -104,9 +105,9 @@ const HOME = process.env.FLEX_REVIEW_CWD ?? process.cwd();
 /* fields Flex doesn't know are said once (a typo, or a field of a newer Flex), never an error; "_" fields are notes */
 const KNOWN = {
   project: "name project logo base devices flows port ready environments staging env order people setup proxies signinParam signoutParam clock clockTicks system tags controls",
-  flow: "title label base devices logo project screens person people publish setup storage actions numberFrom themes description clock clockTicks peek keywords tags",
-  screen: "name label path url description states axes status devices defaultLabel tester signal person people setup storage actions clock clockTicks expect use as only system keywords tags",
-  state: "name label path url description status devices tester signal person people setup storage actions params clock clockTicks expect system keywords tags" };
+  flow: "title label base devices logo project screens person people publish setup storage actions writes numberFrom themes description clock clockTicks peek keywords tags",
+  screen: "name label path url description states axes status devices defaultLabel tester signal person people setup storage actions writes clock clockTicks expect use as only system keywords tags",
+  state: "name label path url description status devices tester signal person people setup storage actions writes params clock clockTicks expect system keywords tags" };
 const warned = new Set<string>();
 function unknownFields(file: string, kind: keyof typeof KNOWN, o: any, where = "") {
   if (!o || typeof o !== "object" || Array.isArray(o)) return;
@@ -124,7 +125,7 @@ function unknownFields(file: string, kind: keyof typeof KNOWN, o: any, where = "
    and "devices" (only those). They come with their states, and with what their
    own flow set for all its screens (person, people, setup, storage, actions, clock) unless they set it themselves, so
    they run exactly as they do at home. Uses can nest; a loop or a name used twice is an error. */
-const FROM_FLOW = ["person", "people", "setup", "storage", "actions", "clock", "clockTicks"];
+const FROM_FLOW = ["person", "people", "setup", "storage", "actions", "writes", "clock", "clockTicks"];
 /** where a flow's uses are: beside it, or for a peek (in cache/) the project's flows it names */
 const usesDir = (file: string, j: any) => (typeof j?.peek?.from === "string" ? resolve(dirname(file), j.peek.from) : dirname(file));
 function readFlow(file: string, seen: string[] = []): any {
@@ -695,10 +696,11 @@ async function textOf(page: any, sel: string, match?: string): Promise<string> {
   }
 }
 /** shootOnce, an error page tried again a few times (the app may be mid-rebuild: 3, 6, 12 s apart); still one, it
- *  throws ErrorPage and nothing is kept */
-async function shoot(d: Dev, theme: string, link: string, base?: string, at?: string, env?: string | null, setup?: { out: SetupOut; to: string } | null, expect?: string | null): Promise<Shot> {
+ *  throws ErrorPage and nothing is kept. again: a frame that writes gets a setup of its own for each try (its actions,
+ *  replayed on the last try's account, would be refused) */
+async function shoot(d: Dev, theme: string, link: string, base?: string, at?: string, env?: string | null, setup?: { out: SetupOut; to: string } | null, expect?: string | null, again?: () => Promise<{ out: SetupOut; to: string } | null>): Promise<Shot> {
   for (let i = 0; ; i++) {
-    try { return await shootOnce(d, theme, link, base, at, env, setup, expect); }
+    try { return await shootOnce(d, theme, link, base, at, env, i && again ? await again() : setup, expect); }
     catch (e) { if (!(e instanceof ErrorPage) || e instanceof SetupError || i >= 3) throw e; await sleep(3000 * 2 ** i); }
   }
 }
@@ -712,8 +714,9 @@ function capture(f: Flow, note: Note) {
     let shot: { screenshot: string; crop: string } | null = null, error: string | null = null;
     try {
       if (!d || !note.link) throw new Error(`no link for ${note.screen}${note.state ? "@" + note.state : ""} on ${note.device}`);
-      const env = envOf(note.mode) ? note.mode! : null, sharp = req("sharp"), setup = await captureSetup(f, note.state ? `${note.screen}@${note.state}` : note.screen, note.link, note.device);
-      const { png } = await shoot(d, note.theme, note.link, env ? self() : f.base, note.at, env, setup);
+      const nm = note.state ? `${note.screen}@${note.state}` : note.screen, again = setupOf(f).get(nm)?.writes ? () => captureSetup(f, nm, note.link!, note.device) : undefined;
+      const env = envOf(note.mode) ? note.mode! : null, sharp = req("sharp"), setup = await captureSetup(f, nm, note.link, note.device);
+      const { png } = await shoot(d, note.theme, note.link, env ? self() : f.base, note.at, env, setup, null, again);
       mkdirSync(join(dirname(file), dir), { recursive: true });
       const full = join(dir, `${note.id}.png`), crop = join(dir, `${note.id}.crop.png`);
       writeFileSync(join(dirname(file), full), png);
@@ -796,7 +799,8 @@ function snapshot(f: Flow, name: string, device: string, theme: string, lang: st
     if (!d || !now || (had && same(had.link, now) && had.build === b && (had.setup ?? "") === setupSig(f, name) && existsSync(join(snapDir(f), file)))) return;
     const key = `${f.name}:${file}`, label = `${f.name}/${name} ${device}${theme === "light" ? "" : " " + theme}${lang === "en" ? "" : " " + lang}`;
     let shot: Shot;
-    try { shot = await shoot(d, theme, now, undefined, undefined, envOf(env) ? env : null, await captureSetup(f, name, now, device, prio >= 2), expectOf(f, name)); }
+    const again = setupOf(f).get(name)?.writes ? () => captureSetup(f, name, now, device, prio >= 2) : undefined;
+    try { shot = await shoot(d, theme, now, undefined, undefined, envOf(env) ? env : null, await captureSetup(f, name, now, device, prio >= 2), expectOf(f, name), again); }
     catch (e) {
       if (!(e instanceof ErrorPage)) throw e;
       // an error page is not kept (an older snapshot still shows): said, and tried again later
@@ -913,7 +917,9 @@ const actionLabel = (a: Action, i: number) => { const v = VERBS.find((k) => k in
 class SetupError extends ErrorPage {}
 /** a frame's action that failed (as a setup: not kept, not tried again) */
 class ActionError extends SetupError {}
-type FrameSetup = { args: Record<string, string> | null; storage: { localStorage: Record<string, string | null>; sessionStorage: Record<string, string | null> } | null; actions: Action[] | null; clock: Clock | null };
+/** writes: the frame's setup or actions write data ("writes": true, merged down): its setup is its own on every
+ *  capture and frame load, never shared (see setup-reuse.mts) */
+type FrameSetup = { args: Record<string, string> | null; storage: { localStorage: Record<string, string | null>; sessionStorage: Record<string, string | null> } | null; actions: Action[] | null; clock: Clock | null; writes: boolean };
 const setupMaps = new Map<string, { at: number; map: Map<string, FrameSetup> }>();
 /** each frozen name's setup: its command's args and its declared storage (a name absent: the frame has neither) */
 function setupOf(f: Flow): Map<string, FrameSetup> {
@@ -939,10 +945,10 @@ function setupOf(f: Flow): Map<string, FrameSetup> {
       if (o.clock !== null && !Number.isFinite(t)) console.error(`!! ${basename(f.file)}: "clock": ${JSON.stringify(o.clock)} isn't an instant (ISO, e.g. 2026-11-21T09:30:00+03:00)`);
       clock = o.clock === null ? null : Number.isFinite(t) ? { at: t, ticks: up.clock?.ticks ?? false } : up.clock; }
     if (clock && "clockTicks" in o) clock = { ...clock, ticks: !!o.clockTicks };
-    return { args, storage, actions: actions?.length ? actions : null, clock };
+    return { args, storage, actions: actions?.length ? actions : null, clock, writes: writesOver(o, up.writes) };
   };
   const pj0 = proj() as any, t0 = typeof pj0?.clock === "string" ? Date.parse(pj0.clock) : NaN;
-  const top = pick(j, { args: null, storage: null, actions: null, clock: Number.isFinite(t0) ? { at: t0, ticks: !!pj0.clockTicks } : null });
+  const top = pick(j, { args: null, storage: null, actions: null, clock: Number.isFinite(t0) ? { at: t0, ticks: !!pj0.clockTicks } : null, writes: false });
   for (const s of j.screens ?? []) {
     const sc = pick(s, top), states = new Map<string, any>((s.states ?? []).map((st: any) => [st.name, st]));
     // a composed state (axes): its options' (or a toggle's axis') own, in the axes' order
@@ -972,7 +978,8 @@ function logSetup(line: string) {
 }
 /** a frame's setup as a snapshot sees it (its args, storage and actions; "" none): changed, its snapshots are taken again */
 // (its "expect" too: changed, the snapshot is checked again)
-const setupSig = (f: Flow, name: string) => { const x = setupOf(f).get(name), e = expectOf(f, name);
+// ("writes" not: it changes how often the setup runs, not the picture)
+const setupSig = (f: Flow, name: string) => { const s = setupOf(f).get(name), e = expectOf(f, name), x = s && { args: s.args, storage: s.storage, actions: s.actions, clock: s.clock };
   return x || e ? createHash("sha1").update(JSON.stringify(e ? [x ?? null, e] : x)).digest("hex").slice(0, 12) : ""; };
 const setupDone = new Map<string, { at: number; out: SetupOut }>(), setupRuns = new Map<string, Promise<SetupOut>>();
 /** a setup that failed, said again for 15 s (not run again on every poll and capture meanwhile) */
@@ -988,27 +995,25 @@ async function runSetup(f: Flow, name: string, o: { person: string | null; lang:
   if (!pj || !cfg?.command) throw new SetupError(`${name} has "setup", but .flex/project.json has no "setup": { "command" }`);
   // (theme and device too: the command gets them, and its output, or what it does, may differ by them)
   const key = JSON.stringify([cfg.command, cfg.cwd ?? "", args, o.person ?? "", o.lang, o.theme, o.device, o.mode, buildOf(f)]);
-  const ttl = (typeof cfg.ttl === "number" && cfg.ttl >= 0 ? cfg.ttl : 600) * 1000, had = setupDone.get(key);
+  const ttl = (typeof cfg.ttl === "number" && cfg.ttl >= 0 ? cfg.ttl : 600) * 1000, shared = setupShared(fs.writes);
+  // reused for ttl, or a failure said again; a frame that writes runs its own (see setup-reuse.mts)
+  const step = setupStep({ writes: fs.writes, bg: !!o.bg, asked: RESNAP || !!EXPORT, ttl, now: Date.now(), done: setupDone.get(key), failed: setupFailed.get(key) });
   let out: SetupOut;
-  // a failure is said again (not run again) for 15 s live, for the whole ttl in the background: a background capture
-  // runs a frame's setup at most once per ttl
-  const bad = setupFailed.get(key);
-  if (had && Date.now() - had.at < ttl) out = had.out;
-  else if (bad && Date.now() - bad.at < (o.bg ? ttl : Math.min(ttl, 15000))) throw bad.e;
+  if (step === "reuse") out = setupDone.get(key)!.out;
+  else if (step === "failed") throw setupFailed.get(key)!.e;
   else if (!allowSetup) throw new SetupError(NOT_ALLOWED);
   else {
-    let run = setupRuns.get(key);
+    let run = shared ? setupRuns.get(key) : undefined;
     if (!run) {
       const i = name.indexOf("@"), env = envOf(o.mode);
       const vars: Record<string, string> = { ...envVars(o.mode), ...(process.env as Record<string, string>),
         FLEX_FLOW: f.name, FLEX_SCREEN: i < 0 ? name : name.slice(0, i), FLEX_STATE: i < 0 ? "" : name.slice(i + 1), FLEX_PERSON: o.person ?? "",
         FLEX_LANG: o.lang, FLEX_THEME: o.theme, FLEX_DEVICE: o.device, FLEX_BASE: (env?.base ?? f.base).replace(/\/$/, ""), FLEX_MODE: o.mode, FLEX_SETUP: JSON.stringify(args), PATH: userPath() };
-      const who = `${f.name}/${name} person=${o.person ?? "-"} lang=${o.lang} theme=${o.theme} device=${o.device} mode=${o.mode}${o.bg ? " (background)" : ""}`;
+      const who = `${f.name}/${name} person=${o.person ?? "-"} lang=${o.lang} theme=${o.theme} device=${o.device} mode=${o.mode}${shared ? "" : " (writes: its own)"}${o.bg ? " (background)" : ""}`;
       logSetup(`setup run: ${cfg.command} for ${who}`);
-      run = execSetup(cfg.command, resolve(pj.dir, cfg.cwd ?? "."), vars, name).then((r) => { logSetup(`setup ok: ${who}`); return r; }, (e) => { logSetup(`setup failed: ${who}: ${String(e.message).split("\n")[0]}`); throw e; }).then((r) => { setupDone.set(key, { at: Date.now(), out: r }); setupFailed.delete(key); return r; },
-        (e) => { setupFailed.set(key, { at: Date.now(), e }); throw e; })
-        .finally(() => setupRuns.delete(key));
-      setupRuns.set(key, run);
+      run = execSetup(cfg.command, resolve(pj.dir, cfg.cwd ?? "."), vars, name).then((r) => { logSetup(`setup ok: ${who}`); return r; }, (e) => { logSetup(`setup failed: ${who}: ${String(e.message).split("\n")[0]}`); throw e; }).then((r) => { if (shared) setupDone.set(key, { at: Date.now(), out: r }); setupFailed.delete(key); return r; },
+        (e) => { setupFailed.set(key, { at: Date.now(), e }); throw e; });
+      if (shared) { run = run.finally(() => setupRuns.delete(key)); setupRuns.set(key, run); }
     }
     out = await run;
   }

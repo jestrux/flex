@@ -763,7 +763,9 @@ enum Cmd {
     /// "actions"?: [..] (after the flow's) }. A non-zero exit or output that isn't JSON shows in the frame with the
     /// command's stderr (a capture says so and keeps nothing). A result is reused per (args, person, language, data mode)
     /// for ttl, until the flow's "build" changes or Reset to defaults; the background runs a frame's setup at most once
-    /// per ttl. Each run is logged (command, frame, person; never its output) in .flex/cache/review.log. Declared, no
+    /// per ttl. A flow, screen or state that writes (its setup or actions sign up, send, claim: "writes": true, merged
+    /// down; false turns it off) is never given another view's result: its setup runs for every capture, retry and
+    /// frame load. Each run is logged (command, frame, person; never its output) in .flex/cache/review.log. Declared, no
     /// command: "storage": { "localStorage": {..}, "sessionStorage": {..} } (merged; a command's keys win); "clock":
     /// "<ISO instant with offset, e.g. 2026-11-21T09:30:00+03:00>" (project, flow, screen or state; null: none), only
     /// no-arg new Date(), Date() and Date.now() at it (new Date(x), Date.parse, Date.UTC stay real), frozen unless

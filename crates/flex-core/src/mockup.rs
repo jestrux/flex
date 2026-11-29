@@ -17,6 +17,8 @@ const EMBED: &str = include_str!("../../../server/embed.mts");
 const SYSTEM: &str = include_str!("../../../server/system.mts");
 /// `flex review`: the canvas served, with notes
 const FLOW_REVIEW: &str = include_str!("../../../server/flow-review.mts");
+/// when a frame's setup result is reused (a frame that writes: never), imported by flow-review.mts
+const SETUP_REUSE: &str = include_str!("../../../server/setup-reuse.mts");
 const FRAMES: [(&str, &str); 6] = [
     ("devices/iphone-frame.css", include_str!("../../../server/devices/iphone-frame.css")),
     ("devices/ipad-frame.css", include_str!("../../../server/devices/ipad-frame.css")),
@@ -63,7 +65,7 @@ pub fn review_command(args: &[String]) -> Result<Command, ProjectError> {
     let tsx = pipeline.join("node_modules/.bin/tsx");
     if !tsx.exists() { return Err(ProjectError::PipelineNotInstalled(pipeline)); }
     for (name, body) in FRAMES { support_script(name, body)?; }
-    for (name, body) in [("devices.mts", DEVICES), ("review.mts", REVIEW), ("system.mts", SYSTEM), ("embed.mts", EMBED), ("mockup.mts", SCRIPT), ("screens.mts", SCREENS)] { support_script(name, body)?; }
+    for (name, body) in [("devices.mts", DEVICES), ("review.mts", REVIEW), ("system.mts", SYSTEM), ("embed.mts", EMBED), ("mockup.mts", SCRIPT), ("screens.mts", SCREENS), ("setup-reuse.mts", SETUP_REUSE)] { support_script(name, body)?; }
     let script = support_script("flow-review.mts", FLOW_REVIEW)?;
     let mut c = Command::new(&tsx);
     c.arg(&script).args(args).current_dir(&pipeline).env("PATH", login_path()).env("FLEX_PIPELINE", &pipeline);
