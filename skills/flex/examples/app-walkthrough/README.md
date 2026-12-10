@@ -13,8 +13,9 @@ is captured (a scene can't play a take that doesn't exist yet; until then `scrip
 | `scenes/02-tour.ts` | the take, cut from its `beat-start` mark (add it to `project.ts` after the capture) |
 | `script.json` | the plan on the music's bars, before anything is recorded |
 
-To start a real one, don't copy this folder: run `flex new <dir> --music <song>` (it writes the imports for this machine),
-then bring these pieces across. Every `…/fancy-e2e-videos/lib/…` import resolves to Flex's own copy of the pipeline.
+To start a real one, don't copy this folder: run `flex new <dir> --music <song>` (it writes the tsconfig and links the
+pipeline for editors), then bring these pieces across. Every `flex/lib/…` import resolves to Flex's own copy of the
+pipeline.
 
 The loop for this film:
 

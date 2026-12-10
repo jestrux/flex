@@ -66,8 +66,10 @@ may be one repo or several (a frontend, a backend, an e2e suite). Work in this o
    `flex show` the author what to judge.
 
 **The example:** [examples/app-walkthrough](examples/app-walkthrough/) is a small film in this shape (a persona login, a
-journey on the beat, the take's scene, cards, a script). Read it before writing the first journey. Its imports resolve
-inside Flex; in a new project keep the import prefix `flex new` wrote.
+journey on the beat, the take's scene, cards, a script). Read it before writing the first journey. A film imports the
+pipeline as `flex/lib/…` (`import { scene } from "flex/lib/project.ts"`), the same on every machine: Flex resolves it to
+its own copy, and the film's `tsconfig.json` points editors at `.flex/pipeline`, Flex's link to that copy. Older films
+import it by a relative path through `fancy-e2e-videos/`; that still works, with no checkout needed.
 
 ## Device mockups (no film needed)
 

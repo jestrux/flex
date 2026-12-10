@@ -1,4 +1,4 @@
-import { scene } from "../../../../fancy-e2e-videos/lib/project.ts";
+import { scene } from "flex/lib/project.ts";
 
 // bars 3–10: the take from its metronome mark, so the journey's beat n lands on the film's beat (32 beats = 20 s)
 export default scene({

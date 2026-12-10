@@ -105,7 +105,7 @@ and per version: the report, the eye (preview in the film) and Pick.
 ## How it runs (for working on Flex)
 
 `server/capture.mts` (embedded in flex-core like the server scripts) runs with the pipeline's `tsx` and the import
-redirect, so journeys' `…/fancy-e2e-videos/lib/capture.ts` imports load Flex's copy. Capture writes to `FLEX_TAKES/<take>`.
+redirect, so journeys' `flex/lib/capture.ts` imports (or older `…/fancy-e2e-videos/lib/capture.ts` ones) load Flex's copy. Capture writes to `FLEX_TAKES/<take>`.
 Flex points `FLEX_TAKES` at a session folder whose `<take>` link goes to the new version folder, and points `FLEX_DRY` at
 its support folder. The pipeline is never asked where a version lives.
 

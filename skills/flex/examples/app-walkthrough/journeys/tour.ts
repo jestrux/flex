@@ -1,7 +1,7 @@
 // tour: the member's home, into Settings, a name typed, back home. One take; the film cuts it from "beat-start" (scenes/02-tour.ts),
 // so beat n of the metronome is the scene's start + n × 0.625 s (carefree: 96 BPM). Plan each step on a beat of the script.
 // Not a test: no assertions. Selectors, seating and data come from the e2e suite; timing comes from the music.
-import type { Cam } from "../../../../fancy-e2e-videos/lib/capture.ts";
+import type { Cam } from "flex/lib/capture.ts";
 import { seat } from "flex/personas";
 
 const APP = process.env.APP_URL ?? "http://localhost:3000";

@@ -34,13 +34,14 @@ itself.
 
 ## Finding the pipeline
 
-- **What:** Flex reads `project.ts`'s import of `…/fancy-e2e-videos/lib/project.ts`, resolved
-  from the project folder, to find the checkout to run the film with. It then runs that
-  checkout's own code: nothing about how a film is drawn is copied into Flex.
-- **State:** None; it is read again on every open.
-- **Limits:** The checkout needs `npm install`. A project copied elsewhere keeps working only
-  at the same folder depth (its imports are relative). A project's own look is used from its
-  folder, but its takes are still looked up in the pipeline's `takes/`
+- **What:** Flex runs every film on its own copy of the pipeline, shipped inside the app. A film
+  imports it as `flex/lib/…` (what `flex new` writes); older films import it by a relative path
+  through `fancy-e2e-videos/`, and both resolve to that copy, so no checkout is needed. Flex
+  keeps a `.flex/pipeline` link in the film pointing at the copy, and the film's
+  `tsconfig.json` maps `flex/*` to it, so editors type-check the imports.
+- **State:** The `.flex/pipeline` link, remade whenever the film is opened or run.
+- **Limits:** A project's own look is used from its folder, but its takes are still looked up in
+  the pipeline's `takes/`
   ([pipeline-seam.md](../pipeline-seam.md), item 1).
 
 ## The samples

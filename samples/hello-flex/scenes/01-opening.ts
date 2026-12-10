@@ -1,4 +1,4 @@
-import { scene } from "../../../../fancy-e2e-videos/lib/project.ts";
+import { scene } from "flex/lib/project.ts";
 
 export default scene({
   id: "opening",

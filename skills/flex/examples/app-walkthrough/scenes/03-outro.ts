@@ -1,4 +1,4 @@
-import { scene } from "../../../../fancy-e2e-videos/lib/project.ts";
+import { scene } from "flex/lib/project.ts";
 
 // bars 11–12
 export default scene({

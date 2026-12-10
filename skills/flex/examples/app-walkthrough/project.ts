@@ -1,7 +1,7 @@
 // app-walkthrough: a title card, one take of the app on the beat, a closing card. The music is Flex's own "carefree"
 // (96 BPM: a beat 0.625 s, a bar 2.5 s, the first beat at 0.597 s), so scenes start on bar lines: bar n = 0.597 + (n − 1) × 2.5.
 // A real film reads its own song with `flex music <dir>` and converts with `flex grid <dir> --at 3`.
-import { defineProject } from "../../../fancy-e2e-videos/lib/project.ts";
+import { defineProject } from "flex/lib/project.ts";
 import intro from "./scenes/01-intro.ts";
 // import tour from "./scenes/02-tour.ts";   ← add it (and to `scenes`) once `flex capture . tour` has recorded the take:
 //                                             a scene can only play a take that exists. Until then the script plans it.

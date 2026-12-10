@@ -1,0 +1,10 @@
+{
+  "extends": "./.flex/pipeline/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "typeRoots": ["./.flex/pipeline/node_modules/@types"],
+    "paths": { "flex/*": ["./.flex/pipeline/*"] }
+  },
+  "include": ["./**/*.ts"],
+  "exclude": [".flex", "takes"]
+}

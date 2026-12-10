@@ -1,4 +1,4 @@
-import { scene } from "../../../../fancy-e2e-videos/lib/project.ts";
+import { scene } from "flex/lib/project.ts";
 
 // bars 1–2 (to bar 3 at 5.597 s)
 export default scene({

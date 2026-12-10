@@ -1,6 +1,6 @@
-//! A project: one fancy-e2e-videos film in its own folder (`project.ts`, `look.ts`, `scenes/`,
-//! `hits.ts`, `audio.json`, assets). Opening one finds the fancy-e2e-videos checkout it belongs
-//! to and reads its outline through the pipeline itself, never by parsing TypeScript here.
+//! A project: one film in its own folder (`project.ts`, `look.ts`, `scenes/`, `hits.ts`, `audio.json`, assets),
+//! importing the pipeline as "flex/lib/…". Opening one runs it on Flex's own copy of the pipeline and reads its
+//! outline through the pipeline itself, never by parsing TypeScript here.
 
 use serde::Deserialize;
 use std::fs;
@@ -19,11 +19,9 @@ const PERSONAS: &str = include_str!("../../../server/personas.mts");
 pub enum ProjectError {
     #[error("{0} is not a project folder: it has no project.ts")]
     NotAProject(PathBuf),
-    #[error("project.ts doesn't import fancy-e2e-videos (looked for a path ending in fancy-e2e-videos/lib/project.ts)")]
-    NoPipelineImport,
-    #[error("project.ts points at {0}, but there is no fancy-e2e-videos checkout there")]
+    #[error("Flex's copy of the pipeline isn't at {0}: reinstall Flex (a dev build: scripts/sync-pipeline.sh)")]
     PipelineMissing(PathBuf),
-    #[error("fancy-e2e-videos at {0} has no node_modules: run `npm install` there")]
+    #[error("Flex's copy of the pipeline at {0} has no node_modules: reinstall Flex (a dev build: npm install there)")]
     PipelineNotInstalled(PathBuf),
     #[error("couldn't run the pipeline: {0}")]
     Run(String),
@@ -105,7 +103,7 @@ struct Outline {
 #[derive(Debug, Clone)]
 pub struct Project {
     pub dir: PathBuf,
-    /// the fancy-e2e-videos checkout
+    /// Flex's copy of the pipeline
     pub pipeline: PathBuf,
     pub name: String,
     pub feel: String,
@@ -119,7 +117,8 @@ pub struct Project {
 
 /// Flex's own copy of the pipeline (scripts/sync-pipeline.sh), which runs every project: `FLEX_PIPELINE` if set, else
 /// the app bundle's `Resources/pipeline`, else the repo's `pipeline/` (a dev build). A project's own import of a
-/// fancy-e2e-videos checkout is redirected to it (server/redirect.mjs), so no checkout is needed.
+/// "flex/…" (or, in older projects, of a fancy-e2e-videos checkout) is redirected to it (server/redirect.mjs), so no
+/// checkout is needed.
 pub fn bundled_pipeline() -> Result<PathBuf, ProjectError> {
     let mut tried = Vec::new();
     if let Some(p) = std::env::var_os("FLEX_PIPELINE") { tried.push(PathBuf::from(p)); }
@@ -134,10 +133,27 @@ pub fn bundled_pipeline() -> Result<PathBuf, ProjectError> {
     Err(ProjectError::PipelineMissing(tried.pop().unwrap_or_default()))
 }
 
-/// The pipeline a project runs on: Flex's own copy. (A project still has to be one: it needs a `project.ts`.)
+/// The pipeline a project runs on: Flex's own copy. (A project still has to be one: it needs a `project.ts`.) Each time,
+/// the project's `.flex/pipeline` link is made to point at it, so its editor resolves "flex/…" (link_pipeline).
 pub fn find_pipeline(dir: &Path) -> Result<PathBuf, ProjectError> {
     if !dir.join("project.ts").exists() { return Err(ProjectError::NotAProject(dir.to_path_buf())); }
-    bundled_pipeline()
+    let pipeline = bundled_pipeline()?;
+    let _ = link_pipeline_to(dir, &pipeline); // only for editors: a project runs without it
+    Ok(pipeline)
+}
+
+/// `<project>/.flex/pipeline`, a link to Flex's copy of the pipeline. A project's tsconfig.json maps "flex/*" to it, so
+/// an editor type-checks the project's imports without a fancy-e2e-videos checkout. It lives in .flex/ (not in git, and
+/// the watcher ignores it), and is remade when Flex moves (a new install, a dev build).
+pub fn link_pipeline(dir: &Path) -> Result<(), ProjectError> { link_pipeline_to(dir, &bundled_pipeline()?) }
+
+fn link_pipeline_to(dir: &Path, pipeline: &Path) -> Result<(), ProjectError> {
+    let link = dir.join(".flex").join("pipeline");
+    if fs::read_link(&link).ok().as_deref() == Some(pipeline) { return Ok(()); }
+    fs::create_dir_all(dir.join(".flex"))?;
+    if fs::symlink_metadata(&link).is_ok() { fs::remove_file(&link)?; }
+    std::os::unix::fs::symlink(pipeline, &link)?;
+    Ok(())
 }
 
 /// Write an embedded script into the support folder (only when it changed); its path.

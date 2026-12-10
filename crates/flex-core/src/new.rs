@@ -3,7 +3,8 @@
 //! - the track, copied in and registered in audio.json (without --music: no track, and audio.json has no music entry;
 //!   the film is picture, voice and sound effects, its scenes in film seconds);
 //! - one placeholder title scene over the first 8 s;
-//! - package.json / tsconfig.json;
+//! - package.json / tsconfig.json (the pipeline is imported as "flex/lib/…", which Flex resolves to its own copy; the
+//!   tsconfig points editors at .flex/pipeline, Flex's link to that copy, so types work without a checkout);
 //! - an empty journeys/ folder;
 //! - a .gitignore for takes/ and .flex/ (the activity trail).
 //! Everything after that (the look, the cut, the cards, the journeys) is the film's own work.
@@ -11,17 +12,20 @@
 use crate::project::ProjectError;
 use std::path::{Path, PathBuf};
 
-/// Where the pipeline's source checkout is (pipeline/SOURCE), so the project's imports also work there.
-fn pipeline_source() -> PathBuf {
-    crate::project::bundled_pipeline().ok()
-        .and_then(|p| std::fs::read_to_string(p.join("SOURCE")).ok())
-        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("source: ").map(|x| x.trim().to_string())))
-        // written ~-relative (scripts/sync-pipeline.sh)
-        .map(|x| match x.strip_prefix("~/") { Some(rest) => dirs::home_dir().unwrap_or_default().join(rest), None => PathBuf::from(x) })
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Documents/web/fancy-e2e-videos"))
+/// The same for every project: editors find "flex/…" through .flex/pipeline (project::link_pipeline).
+const TSCONFIG: &str = r#"{
+  "extends": "./.flex/pipeline/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "typeRoots": ["./.flex/pipeline/node_modules/@types"],
+    "paths": { "flex/*": ["./.flex/pipeline/*"] }
+  },
+  "include": ["./**/*.ts"],
+  "exclude": [".flex", "takes"]
 }
+"#;
 
-/// `to` relative to `from` (both absolute), e.g. "../../../fancy-e2e-videos"
+/// `to` relative to `from` (both absolute), e.g. "../../Library/Application Support/Flex/library/song"
 fn relative(from: &Path, to: &Path) -> String {
     let a: Vec<_> = from.components().collect();
     let b: Vec<_> = to.components().collect();
@@ -54,8 +58,6 @@ pub fn create(dir: &Path, name: Option<&str>, music: Option<&Path>, feel: Option
     std::fs::create_dir_all(dir)?;
     let dir = std::fs::canonicalize(dir)?;
     let name = name.map(String::from).unwrap_or_else(|| slug(&dir.file_name().unwrap_or_default().to_string_lossy()));
-    let up = relative(&dir, &pipeline_source());
-    let up_scenes = relative(&dir.join("scenes"), &pipeline_source());
     let ext = music.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "mp3".into());
     let track = format!("{}.{ext}", slug(&music.file_stem().unwrap_or_default().to_string_lossy()));
     let key = format!("{name}-music");
@@ -71,7 +73,7 @@ pub fn create(dir: &Path, name: Option<&str>, music: Option<&Path>, feel: Option
     };
     let feel_note = if feel == "clean" && !feel_given { "a placeholder: the look is the film's call (a built-in feel: clean, modern, professional; or a project look, look.ts)".to_string() } else { "a built-in feel (clean, modern, professional), or a project look (look.ts)".to_string() };
     put("project.ts", format!(r#"// {name}: made with Flex (flex new). The film: scenes in order over the song, each a slice of the track in song seconds.
-import {{ defineProject }} from "{up}/lib/project.ts";
+import {{ defineProject }} from "flex/lib/project.ts";
 import opening from "./scenes/01-opening.ts";
 
 export default defineProject({{
@@ -83,7 +85,7 @@ export default defineProject({{
 }});
 "#))?;
     put("scenes/01-opening.ts", format!(r#"// A placeholder so the project opens and plays at once: a title over the song's first 8 s. Replace it.
-import {{ scene }} from "{up_scenes}/lib/project.ts";
+import {{ scene }} from "flex/lib/project.ts";
 
 export default scene({{
   id: "opening",
@@ -101,8 +103,9 @@ export default scene({{
         "sfx": {}
     })).unwrap() + "\n")?;
     put("package.json", format!("{{\n  \"private\": true,\n  \"type\": \"module\",\n  \"description\": \"{name}: a film project (Flex)\"\n}}\n"))?;
-    put("tsconfig.json", format!("{{\n  \"extends\": \"{up}/tsconfig.json\",\n  \"compilerOptions\": {{ \"types\": [\"node\"], \"typeRoots\": [\"{up}/node_modules/@types\"] }},\n  \"include\": [\"./**/*.ts\"],\n  \"exclude\": []\n}}\n"))?;
+    put("tsconfig.json", TSCONFIG.into())?;
     put(".gitignore", "takes/\n.flex/\n".into())?;
+    crate::project::link_pipeline(&dir)?;
     std::fs::create_dir_all(dir.join("journeys"))?;
     std::fs::create_dir_all(dir.join("audio"))?;
     if lib.is_some() { return Ok(Created { dir, name, music_key: Some(key), files, stems: lib_stems }); } // the library's own files, linked
@@ -135,8 +138,6 @@ fn create_silent(dir: &Path, name: Option<&str>, feel: Option<&str>) -> Result<C
     std::fs::create_dir_all(dir)?;
     let dir = std::fs::canonicalize(dir)?;
     let name = name.map(String::from).unwrap_or_else(|| slug(&dir.file_name().unwrap_or_default().to_string_lossy()));
-    let up = relative(&dir, &pipeline_source());
-    let up_scenes = relative(&dir.join("scenes"), &pipeline_source());
     let mut files = vec![];
     let mut put = |rel: &str, body: String| -> Result<(), ProjectError> {
         let p = dir.join(rel);
@@ -149,7 +150,7 @@ fn create_silent(dir: &Path, name: Option<&str>, feel: Option<&str>) -> Result<C
     put("project.ts", format!(r#"// {name}: made with Flex (flex new). The film: scenes in order, end to end, each start/end in film seconds.
 // No music: picture, voice and sound effects only, and nothing snaps to a beat. To add a song later, put it in audio.json
 // and add `music: {{ key: "<key>" }}` here (then flex music reads it for cutting).
-import {{ defineProject }} from "{up}/lib/project.ts";
+import {{ defineProject }} from "flex/lib/project.ts";
 import opening from "./scenes/01-opening.ts";
 
 export default defineProject({{
@@ -159,7 +160,7 @@ export default defineProject({{
 }});
 "#))?;
     put("scenes/01-opening.ts", format!(r#"// A placeholder so the project opens and plays at once: a title over the film's first 8 s. Replace it.
-import {{ scene }} from "{up_scenes}/lib/project.ts";
+import {{ scene }} from "flex/lib/project.ts";
 
 export default scene({{
   id: "opening",
@@ -173,8 +174,9 @@ export default scene({{
         "sfx": {}
     })).unwrap() + "\n")?;
     put("package.json", format!("{{\n  \"private\": true,\n  \"type\": \"module\",\n  \"description\": \"{name}: a film project (Flex)\"\n}}\n"))?;
-    put("tsconfig.json", format!("{{\n  \"extends\": \"{up}/tsconfig.json\",\n  \"compilerOptions\": {{ \"types\": [\"node\"], \"typeRoots\": [\"{up}/node_modules/@types\"] }},\n  \"include\": [\"./**/*.ts\"],\n  \"exclude\": []\n}}\n"))?;
+    put("tsconfig.json", TSCONFIG.into())?;
     put(".gitignore", "takes/\n.flex/\n".into())?;
+    crate::project::link_pipeline(&dir)?;
     std::fs::create_dir_all(dir.join("journeys"))?;
     Ok(Created { dir, name, music_key: None, files, stems: None })
 }

@@ -24,6 +24,11 @@ fn a_film_without_music() {
     assert!(!ts.lines().any(|l| l.trim_start().starts_with("music:") || l.trim_start().starts_with("snap:")), "no music: or snap: field\n{ts}");
     let audio: serde_json::Value = serde_json::from_str(&fs::read_to_string(dir.join("audio.json")).unwrap()).unwrap();
     assert!(audio.get("music").is_none() && audio.get("stems").is_none(), "{audio}");
+    // the pipeline by a name that works on any machine, no checkout: "flex/lib/…", and editors find it through .flex/pipeline
+    assert!(ts.contains(r#"from "flex/lib/project.ts""#) && !ts.contains("fancy-e2e-videos"), "{ts}");
+    let tsconfig = fs::read_to_string(dir.join("tsconfig.json")).unwrap();
+    assert!(tsconfig.contains(r#""flex/*": ["./.flex/pipeline/*"]"#) && !tsconfig.contains(".."), "{tsconfig}");
+    assert_eq!(fs::read_link(dir.join(".flex/pipeline")).unwrap(), flex_core::project::bundled_pipeline().unwrap());
     assert!(matches!(flex_core::new::create(&dir, None, None, None, None), Err(ProjectError::Invalid(_))), "an existing project stays");
 
     let p = Project::open(&dir).unwrap();

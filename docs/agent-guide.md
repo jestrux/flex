@@ -58,9 +58,9 @@ showing (keys are content hashes of the layers, not of the painter).
 
 `Project::open` (`crates/flex-core/src/project.rs`):
 
-1. finds the pipeline from `project.ts`'s import of `…/fancy-e2e-videos/lib/project.ts`,
-   resolved from the project folder (so a copied project keeps working as long as it sits at
-   the same depth);
+1. runs it on Flex's own copy of the pipeline (`bundled_pipeline`), whatever its imports say:
+   `flex/lib/…`, or an older relative path through `fancy-e2e-videos/` (the import redirect), and
+   links `.flex/pipeline` to that copy for editors;
 2. runs `<pipeline>/node_modules/.bin/tsx <support>/server/outline.mts <project>` with a login
    PATH (a GUI app starts with a bare one). It takes about a second;
 3. maps each scene to `scenes/NN-<id>.ts` and the track to its `audio.json` entry.

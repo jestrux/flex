@@ -22,9 +22,10 @@ code are the pipeline's and change every round, so Flex runs the pipeline's code
   (commit, dirty or not, date). Nothing in `pipeline/` is edited by hand: a change is a patch, or a fix in fancy-e2e-videos
   followed by a re-sync. The pipeline changed about a dozen times in one day (2026-10-16), so a
   hand-patched copy drifts within a day.
-- **Import redirect.** Project files import the pipeline by relative path (`../../../../fancy-e2e-videos/lib/look.ts`). Flex's
-  server registers a Node resolve hook that maps any `…/fancy-e2e-videos/lib/…` import to its bundled copy, so projects
-  open unchanged from any folder.
+- **Import redirect.** Project files import the pipeline as `flex/lib/look.ts` (`flex new` writes it). Flex's server
+  registers a Node resolve hook that maps any `flex/…` import, and any older relative `…/fancy-e2e-videos/lib/…` one, to
+  its bundled copy, so projects open unchanged from any folder on any machine. Editors resolve `flex/…` through the
+  project's tsconfig `paths` and its `.flex/pipeline` link, which Flex keeps pointing at the bundled copy.
 - **Parity check after every sync.** `flex diff <project> <frames…>` paints a few frames per scene both ways (Flex's
   painter vs. the pipeline's `paint()` through the vendored copy) and reports the difference.
 - **Global tools stay global.** Narration through Kokoro (local) or OpenAI when a key is set, the local Whisper model for
